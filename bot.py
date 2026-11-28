@@ -16,6 +16,7 @@ import base64
 import html
 import json
 import logging
+import os
 import re
 from datetime import date, timedelta
 from pathlib import Path
@@ -48,6 +49,7 @@ from telegram.ext import (
 )
 
 import api
+import instance
 import selfupdate
 import settings
 import store
@@ -2512,6 +2514,10 @@ def main() -> None:
             "(namuna: .env.example)."
         )
 
+    # Bitta nusxa: ikkinchisi (masalan, Windows vazifasi + qo'lda start_bot.bat) birinchisi to'xtashini kutadi.
+    # Aks holda ikkalasi Telegram'dan bir vaqtda xabar so'rab (Conflict), bir-biriga xalaqit beradi.
+    instance.acquire(selfupdate.BASE / "bot.lock")
+
     app = Application.builder().token(settings.BOT_TOKEN).build()
     app.add_error_handler(on_error)
     # Admin yuborgan ZIP — kod yangilanishi. Alohida guruhda, hamma suhbatlardan oldin tekshiriladi;
@@ -2734,6 +2740,10 @@ async def update_zip(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     lines = [f"✅ Yangilandi: {len(changed)} ta fayl ({names})", f"🧪 {res['check']}"]
     if res["deps"]:
         lines.append("📚 Kutubxonalar yangilandi")
+    elif res.get("deps_pending"):
+        lines.append("📚 Kutubxonalarni qayta yonishda o'rnataman (hozir fayllari bot band qilgan)"
+                     if os.getenv("MALSTORE_LOOP") == "task" else
+                     "⚠️ Kutubxonalar yangilanmadi (fayllari band) — serverda update.bat ni ishga tushiring")
     if res["kept"]:
         lines.append(f"⚠️ Almashtirilmadi (hozir ishlayapti): {', '.join(res['kept'])} — buni update.bat qiladi")
     lines.append(f"💾 Eski fayllar: backups/{res['backup'].name}")

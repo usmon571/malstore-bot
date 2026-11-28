@@ -22,13 +22,41 @@ log = logging.getLogger("malstore-bot.update")
 BASE = Path(__file__).resolve().parent
 MAIN_FILE = "bot.py"
 MAX_FILES = 300
-# hech qachon almashtirilmaydi: maxfiy sozlamalar va ma'lumotlar
+# hech qachon almashtirilmaydi: maxfiy sozlamalar, ma'lumotlar va ishlayotgan botning xizmat fayllari
 PROTECTED = {"config.json", ".env", "store.json", "translation_cache.json", "poizon_session.json", "bot.log",
-             "login_screen.png"}
+             "login_screen.png", "bot.lock", "deps.pending"}
 SKIP_DIRS = {"venv", "backups", ".git", "__pycache__", ".pytest_cache", "data"}
-# hozir ishlayotgan .bat fayllar: cmd ularni qatorma-qator o'qiydi, ustidan yozilsa tsikl buziladi
+# .bat fayllar: ishlab turganida cmd ularni qatorma-qator o'qiydi, ustidan yozilsa tsikl buziladi —
+# shuning uchun faqat hozir ishlamayotgan bo'lsa almashtiriladi (vazifa rejimida start_bot.bat ishlamaydi)
 RUNNING = {"start_bot.bat", "update.bat"}
+DEPS_PENDING = "deps.pending"   # malstore_loop.ps1 kutubxonalarni keyingi ishga tushishdan oldin o'rnatadi
+LOOP_MARK = "malstore_loop_of"  # malstore_loop.ps1 belgisi: bu cmd start_bot.bat emas, vazifa tsikli
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def _cmd_lines() -> list[str] | None:
+    """Ishlayotgan cmd.exe'larning buyruq qatorlari (Windows). None — bilib bo'lmadi."""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                            "Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | "
+                            "ForEach-Object { $_.CommandLine }"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+                           creationflags=NOWIN)
+    except Exception:  # noqa: BLE001
+        return None
+    return (r.stdout or "").splitlines() if r.returncode == 0 else None
+
+
+def _bat_running(base: Path, name: str) -> bool:
+    """Shu papkadagi .bat hozir ishlayaptimi. Bilib bo'lmasa — ha (tegmaslik xavfsizroq).
+    malstore_loop.ps1 belgisi bor qatorlar hisobga olinmaydi: u yerda start_bot.bat faqat belgi sifatida yozilgan."""
+    if os.name != "nt":
+        return False
+    lines = _cmd_lines()
+    if lines is None:
+        return True
+    want = str(base).rstrip("\\").lower()
+    return any(name in x.lower() and want in x.lower() and LOOP_MARK not in x.lower() for x in lines)
 
 
 class UpdateError(Exception):
@@ -119,7 +147,8 @@ def apply(data: bytes, base: Path = BASE, python: str = sys.executable, check: b
         cur = base / rel
         if cur.exists() and cur.read_bytes() == body:
             continue
-        (kept if PurePosixPath(rel).name in RUNNING else changed).append(rel)
+        name = PurePosixPath(rel).name
+        (kept if name in RUNNING and _bat_running(base, name) else changed).append(rel)
     backup = None
     if changed:
         bdir = base / "backups"
@@ -142,27 +171,26 @@ def apply(data: bytes, base: Path = BASE, python: str = sys.executable, check: b
                             "--disable-pip-version-check"], capture_output=True, text=True, timeout=1200,
                            creationflags=NOWIN)
         if r.returncode != 0:
+            # Windows'da pip ishlab turgan bot ushlab turgan fayllarni almashtira olmaydi — malstore_loop.ps1
+            # ularni keyingi ishga tushishdan oldin (ya'ni qayta yonishda) o'rnatadi
             log.warning("yangilash: pip: %s", (r.stderr or "")[-300:])
+            (base / DEPS_PENDING).write_text("pip", encoding="ascii")
             deps = False
-    return {"changed": changed, "kept": kept, "skipped": skipped, "check": summary, "backup": backup, "deps": deps}
+    return {"changed": changed, "kept": kept, "skipped": skipped, "check": summary, "backup": backup, "deps": deps,
+            "deps_pending": (base / DEPS_PENDING).exists()}
 
 
 def _loop_running(base: Path) -> bool:
     """Windows: start_bot.bat tsikli ishlayaptimi (u bot to'xtasa 10 soniyada qayta yoqadi)."""
-    try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                            "Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | "
-                            "ForEach-Object { $_.CommandLine }"],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-                           creationflags=NOWIN)
-    except Exception:  # noqa: BLE001
-        return False
     want = str(base).rstrip("\\").lower()
-    return any("start_bot.bat" in line.lower() and want in line.lower() for line in (r.stdout or "").splitlines())
+    return any("start_bot.bat" in line.lower() and want in line.lower() for line in (_cmd_lines() or []))
 
 
 def restart_plan(base: Path = BASE) -> str:
-    """Bot to'xtagach uni kim qayta yoqadi: "loop" (start_bot.bat), "systemd", yoki "spawn" (o'zimiz yoqamiz)."""
+    """Bot to'xtagach uni kim qayta yoqadi: "loop" (Windows vazifasi malstore_loop.ps1 yoki start_bot.bat),
+    "systemd", yoki "spawn" (o'zimiz yoqamiz)."""
+    if os.getenv("MALSTORE_LOOP") == "task":   # malstore_loop.ps1 (server_setup.bat qo'ygan Windows vazifasi)
+        return "loop"
     if os.name == "nt":
         return "loop" if _loop_running(base) else "spawn"
     if os.getenv("INVOCATION_ID"):   # systemd xizmati (deploy/setup.sh, Restart=always)
