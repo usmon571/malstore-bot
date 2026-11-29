@@ -49,6 +49,7 @@ from telegram.ext import (
 )
 
 import api
+import expenses_link
 import instance
 import selfupdate
 import settings
@@ -1220,6 +1221,17 @@ def status_label(key: str) -> str:
     return ORDER_STATUSES[key][0]
 
 
+async def expenses_note(order: dict, key: str) -> str:
+    """Xarajatlar botiga (o'sha kompyuterda) buyurtma pullarini yozish; natija — admin xabari uchun."""
+    try:
+        product = store.get_product(order.get("product_id")) if order.get("product_id") else None
+        res = await asyncio.to_thread(expenses_link.send, expenses_link.events(order, product, key))
+    except Exception as e:  # noqa: BLE001 — buyurtma ishi muhimroq
+        log.warning("xarajatlar boti: %s", e)
+        return ""
+    return "" if not res else " · 💼 xarajatlarga yozildi" if res == "ok" else f" · ⚠️ xarajatlar: {res}"
+
+
 async def handle_status_change(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Admin buyurtma holatini o'zgartirdi — xaridorga xabar yuboramiz."""
     query = update.callback_query
@@ -1256,7 +1268,7 @@ async def handle_status_change(update: Update, context: ContextTypes.DEFAULT_TYP
         await query.edit_message_reply_markup(
             reply_markup=status_keyboard(order_no, order.get("user_id"))
         )
-        await query.message.reply_text(f"#{order_no} → {label} · {note}")
+        await query.message.reply_text(f"#{order_no} → {label} · {note}{await expenses_note(order, key)}")
     except Exception:
         pass
 
@@ -2650,6 +2662,7 @@ def main() -> None:
     )
 
     app.add_handler(CommandHandler("buyurtmalar", orders_command))
+    app.add_handler(CommandHandler("xarajat", xarajat_command))
     app.add_handler(CommandHandler("tovarlar", products_command))
     app.add_handler(CommandHandler("rasmlar", backfill_images_command))
     app.add_handler(CommandHandler("ochirish", delete_product_command))
@@ -2760,6 +2773,41 @@ async def update_zip(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     log.info("yangilash qo'llandi, qayta ishga tushish (%s)", plan)
     context.application.stop_running()
     raise ApplicationHandlerStop
+
+
+async def xarajat_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/xarajat <kalit> [url] — xarajatlar boti bilan ulash; /xarajat off — uzish; /xarajat — holati."""
+    if not can_update(update):
+        await deny(update)
+        return
+    msg = update.effective_message
+    args = context.args or []
+    if args and args[0].lower() == "off":
+        expenses_link.clear_link()
+        await msg.reply_text("🔌 Xarajatlar boti bilan aloqa uzildi.")
+        return
+    if args:
+        try:
+            await msg.delete()   # kalit chatda qolmasin
+        except Exception:  # noqa: BLE001
+            pass
+        url = args[1] if len(args) > 1 else expenses_link.DEFAULT_URL
+        if not url.startswith(("http://127.0.0.1", "http://localhost")):
+            await msg.chat.send_message("Faqat shu kompyuterdagi xarajatlar boti: http://127.0.0.1:<port>")
+            return
+        expenses_link.set_link(args[0], url)
+        ok = await asyncio.to_thread(expenses_link.ping)
+        await msg.chat.send_message(
+            "💼 Ulandi: endi buyurtma holati o'zgarsa (✅ tasdiq, 🎉 topshirildi, ❌ bekor), daromad va tannarx "
+            "xarajatlar botining 💼 hamyoniga o'zi yoziladi." if ok else
+            "⚠️ Kalit saqlandi, lekin xarajatlar boti javob bermadi — u shu kompyuterda ishlayaptimi?")
+        return
+    link = expenses_link.get_link()
+    if not link:
+        await msg.reply_text("Ulanmagan. Xarajatlar botida /malstore — u bergan /xarajat … buyrug'ini shu yerga yuboring.")
+        return
+    ok = await asyncio.to_thread(expenses_link.ping, link)
+    await msg.reply_text(f"💼 Ulangan: {link['url']} · " + ("javob beryapti ✅" if ok else "javob bermayapti ⚠️"))
 
 
 async def announce_update(app: Application) -> None:
