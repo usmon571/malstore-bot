@@ -57,6 +57,7 @@ import selfupdate
 import settings
 import store
 from scraper import extract_poizon_url, fetch_product
+import pdd_api
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 # httpx har bir so'rov manzilini yozadi, manzil ichida esa bot tokeni bor —
@@ -1422,11 +1423,22 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         await deny(update)
         return ConversationHandler.END
 
-    url = extract_poizon_url(update.message.text.strip())
+    text = update.message.text.strip()
+    url = extract_poizon_url(text)
+    is_pdd = False
+    if not url:
+        url = pdd_api.extract_pdd_url(text)
+        is_pdd = bool(url)
     if not url:
         await update.message.reply_text(
-            "Bu Poizon (Dewu) linkiga o'xshamayapti. Iltimos, to'g'ri link yuboring "
-            "(butun 'ulashish' xabarini yuborsangiz ham bo'ladi)."
+            "Bu Poizon (Dewu) yoki Pinduoduo linkiga o'xshamayapti. Iltimos, to'g'ri "
+            "link yuboring (butun 'ulashish' xabarini yuborsangiz ham bo'ladi)."
+        )
+        return ConversationHandler.END
+    if is_pdd and not pdd_api.is_configured():
+        await update.message.reply_text(
+            "Pinduoduo linklari uchun Duoduo Jinbao API sozlanmagan.\n"
+            "config.json'ga pdd_client_id, pdd_client_secret va pdd_pid qo'shing."
         )
         return ConversationHandler.END
 
@@ -1434,7 +1446,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     msg = await update.message.reply_text("⏳ Sahifadan ma'lumot olinmoqda...")
     # Playwright'ning sync API'si asyncio tsikli ichida ishlamaydi —
     # shuning uchun alohida thread'da ishga tushiramiz.
-    product = await asyncio.to_thread(fetch_product, url, MAX_IMAGES)
+    fetcher = pdd_api.fetch_product if is_pdd else fetch_product
+    product = await asyncio.to_thread(fetcher, url, MAX_IMAGES)
 
     if not product.ok:
         await msg.edit_text(
@@ -1463,7 +1476,9 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     # Poizon sahifada haqiqiy sotuv narxini ko'rsatmaydi ("¥ --" — faqat
     # ilovada ko'rinadi). 发售价格 esa rasmiy chiqarish narxi, ya'ni biz
     # to'laydigan narx emas — shuning uchun narxni adminning o'zi kiritadi.
-    if product.price_cny:
+    if product.price_cny and is_pdd:
+        summary.append(f"🏷 Pinduoduo guruh narxi: {product.price_cny} (eng arzon variant)")
+    elif product.price_cny:
         summary.append(
             f"ℹ️ Rasmiy chiqarish narxi: {product.price_cny} "
             "(bu Poizon sotuv narxi emas)"
@@ -1510,7 +1525,9 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 
     # Telefonda bosilganda Dewu ilovasi shu mahsulotda ochiladi
     keyboard = InlineKeyboardMarkup(
-        [[InlineKeyboardButton("📱 Poizon ilovasida ochish", url=url)]]
+        [[InlineKeyboardButton(
+            "📱 Pinduoduo ilovasida ochish" if is_pdd else "📱 Poizon ilovasida ochish", url=url
+        )]]
     )
     await msg.edit_text("\n".join(summary), reply_markup=keyboard)
 

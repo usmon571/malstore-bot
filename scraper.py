@@ -64,6 +64,11 @@ SPEC_GLOSSARY = {
     "适用季节": "Mavsum",
     "适用人群": "Kimga mo'ljallangan",
     "闭合方式": "Bog'lash usuli",
+    # Pinduoduo (pdd_api.py) maydonlari
+    "店铺": "Do'kon",
+    "分类": "Turkum",
+    "已售": "Sotilgan",
+    "单买价": "Yakka xarid narxi",
     # Ranglar — mashina tarjimasi bularni tez-tez buzadi
     # (masalan 黑色 → "Yoriq" deb tarjima qilgan edi)
     "黑色": "Qora",
@@ -127,6 +132,7 @@ class ProductData:
     specs: dict[str, str] = field(default_factory=dict)
     price_cny: str = ""
     final_url: str = ""
+    platform: str = "poizon"  # "poizon" yoki "pinduoduo"
     ok: bool = False
     error: str = ""
 
@@ -353,6 +359,15 @@ def fetch_product(url: str, max_images: int = 12, timeout_ms: int = 30000) -> Pr
         result.ok = False
         return result
 
+    translate_product(result)
+
+    result.ok = bool(result.title or result.images)
+    return result
+
+
+def translate_product(result: ProductData) -> None:
+    """Sarlavha va xarakteristikalarni xitoychadan o'zbekchaga tarjima qiladi
+    (Poizon ham, Pinduoduo ham shu funksiyadan foydalanadi)."""
     # Google'ning bepul tarjima nuqtasi (deep_translator orqali) bloklangan —
     # har bir so'rov "TooManyRequests" qaytaradi. MyMemory esa ishlaydi,
     # lekin til kodi "uz" emas, "uz-UZ" bo'lishi shart.
@@ -394,6 +409,3 @@ def fetch_product(url: str, max_images: int = 12, timeout_ms: int = 30000) -> Pr
         result.specs = translated
 
     _save_translation_cache(cache)
-
-    result.ok = bool(result.title or result.images)
-    return result

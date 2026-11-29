@@ -17,6 +17,11 @@
 
   "database_url": "",
 
+  "_izoh_pdd": "Pinduoduo linklari uchun Duoduo Jinbao (open.pinduoduo.com) ilova kalitlari. Bo'sh bo'lsa — Pinduoduo linklari qabul qilinmaydi.",
+  "pdd_client_id": "",
+  "pdd_client_secret": "",
+  "pdd_pid": "",
+
   "brand_label": "Original",
   "max_images": 12,
   "cny_rate": 1761,
