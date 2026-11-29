@@ -43,7 +43,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$dir=$env:APPDIR.TrimEnd
 if errorlevel 10 (
     echo     Bot 10 soniyada yangi kod bilan o'zi qayta yonadi.
 ) else (
-    start "MalStore Bot" /min "!APPDIR!start_bot.bat"
+    if exist "!APPDIR!start_hidden.vbs" ( wscript.exe "!APPDIR!start_hidden.vbs" ) else ( start "MalStore Bot" /min "!APPDIR!start_bot.bat" )
     echo     Bot ishga tushirildi.
 )
 

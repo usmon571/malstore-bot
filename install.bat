@@ -89,12 +89,12 @@ echo  - Sayt shu kompyuterda: http://localhost:8081
 echo  - Loglar:  "!APPDIR!bot.log"
 echo(
 echo  Botni HOZIR ishga tushiramanmi? Keyin Telegram'da tekshiring.
-echo  ^(Botni to'xtatish uchun ochilgan oynani yoping.^)
+echo  ^(Bot fonda, oynasiz ishlaydi. To'xtatish: Vazifalar dispetcheri - python.exe.^)
 echo(
 pause
-start "MalStore Bot" "!APPDIR!start_bot.bat"
+wscript.exe "!APPDIR!start_hidden.vbs"
 echo(
-echo  Bot alohida oynada ishga tushdi. Endi Railway'dagi eski nusxani
+echo  Bot fonda ishga tushdi. Endi Railway'dagi eski nusxani
 echo  o'chiring/to'xtating, aks holda ikki nusxa bir-biriga xalaqit beradi.
 echo(
 pause
@@ -117,7 +117,7 @@ exit /b %errorlevel%
 
 :setup_autostart
 rem Startup papkasiga yorliq qo'yamiz - administrator huquqisiz ishlaydi.
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $ws=New-Object -ComObject WScript.Shell; $lnk=Join-Path ([Environment]::GetFolderPath('Startup')) 'MalStore Bot.lnk'; $s=$ws.CreateShortcut($lnk); $s.TargetPath=(Join-Path $env:APPDIR 'start_bot.bat'); $s.WorkingDirectory=$env:APPDIR; $s.WindowStyle=7; $s.Save(); Write-Host 'Avtostart yorlig''i qo''yildi.' } catch { Write-Host ('Avtostart o''rnatilmadi: '+$_.Exception.Message) }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $ws=New-Object -ComObject WScript.Shell; $lnk=Join-Path ([Environment]::GetFolderPath('Startup')) 'MalStore Bot.lnk'; $s=$ws.CreateShortcut($lnk); $s.TargetPath=(Join-Path $env:SystemRoot 'System32\wscript.exe'); $s.Arguments=[char]34+(Join-Path $env:APPDIR 'start_hidden.vbs')+[char]34; $s.WorkingDirectory=$env:APPDIR; $s.Save(); Write-Host 'Avtostart yorlig''i qo''yildi (oynasiz).' } catch { Write-Host ('Avtostart o''rnatilmadi: '+$_.Exception.Message) }"
 exit /b 0
 
 :setup_power

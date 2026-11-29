@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+import threading
 from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -50,6 +51,7 @@ from telegram.ext import (
 
 import api
 import expenses_link
+import hidewin
 import instance
 import selfupdate
 import settings
@@ -2528,7 +2530,9 @@ def main() -> None:
 
     # Bitta nusxa: ikkinchisi (masalan, Windows vazifasi + qo'lda start_bot.bat) birinchisi to'xtashini kutadi.
     # Aks holda ikkalasi Telegram'dan bir vaqtda xabar so'rab (Conflict), bir-biriga xalaqit beradi.
+    hidewin.hide_console()   # qora oynasiz: xodimlar botni tasodifan yopib qo'ymaydi
     instance.acquire(selfupdate.BASE / "bot.lock")
+    threading.Thread(target=hidewin.fix_startup_shortcut, daemon=True, name="lnk").start()
 
     app = Application.builder().token(settings.BOT_TOKEN).build()
     app.add_error_handler(on_error)

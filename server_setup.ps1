@@ -118,7 +118,7 @@ if ($ok) {
     Warn "Bot vazifadan ishga tushganiga ishonch hosil qilib bo'lmadi - eski usulda yoqaman, yorliq qoladi."
     try { $info = Get-ScheduledTaskInfo -TaskName $TaskName -ErrorAction Stop; Warn ("Vazifa: oxirgi ishga tushish kodi {0}" -f $info.LastTaskResult) } catch {}
     if (-not (Test-Bot 3)) {
-        Start-Process -FilePath (Join-Path $Root 'start_bot.bat') -WorkingDirectory $Root -WindowStyle Minimized
+        Start-Process -FilePath 'wscript.exe' -ArgumentList ('"{0}"' -f (Join-Path $Root 'start_hidden.vbs')) -WorkingDirectory $Root   # oynasiz
     }
 }
 Write-Host ''

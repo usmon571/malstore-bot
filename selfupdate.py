@@ -202,7 +202,10 @@ def spawn_new(base: Path = BASE) -> None:
     """Qayta yoqadigan tsikl yo'q — yangi nusxani 8 soniyadan keyin o'zimiz ishga tushiramiz: shu vaqtda eski
     nusxa chiqib ketadi va sayt porti hamda Telegram ulanishi bo'shaydi."""
     if os.name == "nt" and (base / "start_bot.bat").exists():
-        cmd = f'timeout /t 8 /nobreak >nul & start "MalStore Bot" /min "{base / "start_bot.bat"}"'
+        if (base / "start_hidden.vbs").exists():   # oynasiz: xodimlar qora oynani ko'rmaydi va yopmaydi
+            cmd = f'timeout /t 8 /nobreak >nul & wscript.exe "{base / "start_hidden.vbs"}"'
+        else:
+            cmd = f'timeout /t 8 /nobreak >nul & start "MalStore Bot" /min "{base / "start_bot.bat"}"'
         subprocess.Popen(["cmd.exe", "/c", cmd], cwd=base, creationflags=NOWIN)
     else:
         subprocess.Popen(["sh", "-c", f'sleep 8; exec "{sys.executable}" "{base / MAIN_FILE}"'], cwd=base,
