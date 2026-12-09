@@ -2841,8 +2841,7 @@ async def xarajat_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             ("💼 Ulandi: endi buyurtma holati o'zgarsa (✅ tasdiq, 🎉 topshirildi, ❌ bekor), daromad, tannarx va "
              "kargo xarajatlar botining 💼 hamyoniga o'zi yoziladi." if ok else
              "⚠️ Kalit saqlandi, lekin xarajatlar boti javob bermadi — u shu kompyuterda ishlayaptimi?")
-            + (f"
-📮 Navbatda yetkazilmagan: {left}" if left else ""))
+            + (f"\n📮 Navbatda yetkazilmagan: {left}" if left else ""))
         return
     link = expenses_link.get_link()
     if not link:
@@ -2851,8 +2850,7 @@ async def xarajat_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     ok = await asyncio.to_thread(expenses_link.ping, link)
     left = await asyncio.to_thread(expenses_link.flush) if ok else len(expenses_link.outbox())
     await msg.reply_text(f"💼 Ulangan: {link['url']} · " + ("javob beryapti ✅" if ok else "javob bermayapti ⚠️")
-                         + (f"
-📮 Navbatda: {left} — bot javob bersa, o'zi yetkaziladi" if left else ""))
+                         + (f"\n📮 Navbatda: {left} — bot javob bersa, o'zi yetkaziladi" if left else ""))
 
 
 async def announce_update(app: Application) -> None:
