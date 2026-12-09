@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS products (
     title       TEXT DEFAULT '',
     prices      JSONB DEFAULT '{}'::jsonb,
     base_prices JSONB DEFAULT '{}'::jsonb,
+    cargo_prices JSONB DEFAULT '{}'::jsonb,
     arrival     TEXT DEFAULT '',
     caption     TEXT DEFAULT '',
     message_ids JSONB DEFAULT '[]'::jsonb,
@@ -119,6 +120,12 @@ def init(dsn: str) -> None:
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS "
         "base_prices JSONB DEFAULT '{}'::jsonb",
     )
+    # Har bir variant uchun yetkazib berish (kargo) xarajati — xarajatlar botida buyurtma foydasi uchun
+    _exec(
+        dsn,
+        "ALTER TABLE products ADD COLUMN IF NOT EXISTS "
+        "cargo_prices JSONB DEFAULT '{}'::jsonb",
+    )
     # Kanal postidagi rasmlarning Telegram file_id'lari — sayt shu orqali ko'rsatadi
     _exec(
         dsn,
@@ -155,23 +162,24 @@ def next_product_id(dsn: str) -> str:
 
 def save_product(
     dsn: str, product_id, url, title, prices, arrival, caption, message_ids,
-    base_prices=None, images=None,
+    base_prices=None, images=None, cargo_prices=None,
 ) -> None:
     _exec(
         dsn,
         """INSERT INTO products
              (id, url, title, prices, base_prices, arrival, caption,
-              message_ids, images, created)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+              message_ids, images, created, cargo_prices)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
            ON CONFLICT (id) DO UPDATE SET
              url=EXCLUDED.url, title=EXCLUDED.title, prices=EXCLUDED.prices,
-             base_prices=EXCLUDED.base_prices,
+             base_prices=EXCLUDED.base_prices, cargo_prices=EXCLUDED.cargo_prices,
              arrival=EXCLUDED.arrival, caption=EXCLUDED.caption,
              message_ids=EXCLUDED.message_ids, images=EXCLUDED.images""",
         (product_id, url, title, json.dumps(prices, ensure_ascii=False),
          json.dumps(base_prices or {}, ensure_ascii=False), arrival,
          caption, json.dumps(message_ids or [], ensure_ascii=False),
-         json.dumps(images or [], ensure_ascii=False), _now()),
+         json.dumps(images or [], ensure_ascii=False), _now(),
+         json.dumps(cargo_prices or {}, ensure_ascii=False)),
     )
 
 
@@ -184,7 +192,7 @@ def get_product(dsn: str, product_id: str) -> dict | None:
 def update_product(dsn: str, product_id: str, **fields) -> dict | None:
     allowed = {
         "url", "title", "prices", "base_prices", "arrival", "caption", "message_ids",
-        "images",
+        "images", "cargo_prices",
     }
     sets, values = [], []
     for key, value in fields.items():
@@ -193,7 +201,7 @@ def update_product(dsn: str, product_id: str, **fields) -> dict | None:
         sets.append(f"{key} = %s")
         values.append(
             json.dumps(value, ensure_ascii=False)
-            if key in ("prices", "base_prices", "message_ids", "images") else value
+            if key in ("prices", "base_prices", "message_ids", "images", "cargo_prices") else value
         )
     if not sets:
         return get_product(dsn, product_id)

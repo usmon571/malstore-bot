@@ -127,13 +127,15 @@ def save_product(
     product_id: str, url: str, title: str, prices: dict, arrival: str,
     caption: str = "", message_ids: list[int] | None = None,
     base_prices: dict | None = None, images: list[str] | None = None,
+    cargo_prices: dict | None = None,
 ) -> None:
     """base_prices — yetkazib berish va ustamasiz tannarx (oldindan to'lov shundan).
+    cargo_prices — har bir variantning yetkazib berish (kargo) xarajati; faqat xarajatlar boti uchun, saytga chiqmaydi.
     images — kanal postidagi rasmlarning Telegram file_id'lari (sayt uchun)."""
     if USE_DB:
         db.save_product(
             DSN, product_id, url, title, prices, arrival, caption,
-            message_ids, base_prices, images,
+            message_ids, base_prices, images, cargo_prices,
         )
         return
     data = _load()
@@ -143,6 +145,7 @@ def save_product(
         "title": title,
         "prices": prices,
         "base_prices": base_prices or {},
+        "cargo_prices": cargo_prices or {},
         "arrival": arrival,
         "caption": caption,
         "message_ids": message_ids or [],

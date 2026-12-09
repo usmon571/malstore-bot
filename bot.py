@@ -1232,7 +1232,17 @@ async def expenses_note(order: dict, key: str) -> str:
     except Exception as e:  # noqa: BLE001 — buyurtma ishi muhimroq
         log.warning("xarajatlar boti: %s", e)
         return ""
+    if res == "queued":
+        return " · 💼 xarajatlar boti javob bermadi — navbatda, o'zi yetkaziladi"
     return "" if not res else " · 💼 xarajatlarga yozildi" if res == "ok" else f" · ⚠️ xarajatlar: {res}"
+
+
+async def flush_expenses(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Har 5 daqiqada: xarajatlar boti o'chiq paytda navbatga tushgan buyurtma pullarini yetkazish."""
+    try:
+        await asyncio.to_thread(expenses_link.flush)
+    except Exception as e:  # noqa: BLE001
+        log.warning("xarajatlar navbati: %s", e)
 
 
 async def handle_status_change(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1822,6 +1832,8 @@ async def handle_markup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     finals: dict[str, str] = {}
     # Tannarx — oldindan to'lov shu summada so'raladi
     bases: dict[str, str] = {}
+    # Kargo (yetkazib berish) — xarajatlar botida buyurtma foydasini hisoblash uchun
+    cargos: dict[str, str] = {}
     report = []
     for label, cost in costs.items():
         total = cost["base"] + (cost["delivery"] or 0.0)
@@ -1833,12 +1845,15 @@ async def handle_markup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
             return WAITING_MARKUP
         finals[label] = format_uzs(final)
         bases[label] = format_uzs(cost["base"])
+        if cost["delivery"]:
+            cargos[label] = format_uzs(cost["delivery"])
         report.append(
             f"🧴 {label}: {format_uzs(cost['base'])} + "
             f"{format_uzs(cost['delivery'] or 0)} → 💰 {format_uzs(final)}"
         )
 
     context.user_data["base_prices"] = bases
+    context.user_data["cargo_prices"] = cargos
     await update.message.reply_text(
         f"➕ Ustama: {update.message.text.strip()}\n\n" + "\n".join(report)
     )
@@ -1913,6 +1928,7 @@ async def handle_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 title=product.get("title", ""),
                 prices=context.user_data.get("prices", {}),
                 base_prices=context.user_data.get("base_prices", {}),
+                cargo_prices=context.user_data.get("cargo_prices", {}),
                 arrival=context.user_data.get("arrival", ""),
                 caption=caption,
                 message_ids=[m.message_id for m in sent if m],
@@ -2714,6 +2730,8 @@ def main() -> None:
     )
 
     app.post_init = remember_bot_username
+    if app.job_queue:
+        app.job_queue.run_repeating(flush_expenses, interval=300, first=30, name="expenses_outbox")
     api.start(settings.API_PORT, site_hooks())
     log.info("Bot ishga tushmoqda...")
     app.run_polling()
@@ -2818,17 +2836,23 @@ async def xarajat_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             return
         expenses_link.set_link(args[0], url)
         ok = await asyncio.to_thread(expenses_link.ping)
+        left = await asyncio.to_thread(expenses_link.flush) if ok else len(expenses_link.outbox())
         await msg.chat.send_message(
-            "💼 Ulandi: endi buyurtma holati o'zgarsa (✅ tasdiq, 🎉 topshirildi, ❌ bekor), daromad va tannarx "
-            "xarajatlar botining 💼 hamyoniga o'zi yoziladi." if ok else
-            "⚠️ Kalit saqlandi, lekin xarajatlar boti javob bermadi — u shu kompyuterda ishlayaptimi?")
+            ("💼 Ulandi: endi buyurtma holati o'zgarsa (✅ tasdiq, 🎉 topshirildi, ❌ bekor), daromad, tannarx va "
+             "kargo xarajatlar botining 💼 hamyoniga o'zi yoziladi." if ok else
+             "⚠️ Kalit saqlandi, lekin xarajatlar boti javob bermadi — u shu kompyuterda ishlayaptimi?")
+            + (f"
+📮 Navbatda yetkazilmagan: {left}" if left else ""))
         return
     link = expenses_link.get_link()
     if not link:
         await msg.reply_text("Ulanmagan. Xarajatlar botida /malstore — u bergan /xarajat … buyrug'ini shu yerga yuboring.")
         return
     ok = await asyncio.to_thread(expenses_link.ping, link)
-    await msg.reply_text(f"💼 Ulangan: {link['url']} · " + ("javob beryapti ✅" if ok else "javob bermayapti ⚠️"))
+    left = await asyncio.to_thread(expenses_link.flush) if ok else len(expenses_link.outbox())
+    await msg.reply_text(f"💼 Ulangan: {link['url']} · " + ("javob beryapti ✅" if ok else "javob bermayapti ⚠️")
+                         + (f"
+📮 Navbatda: {left} — bot javob bersa, o'zi yetkaziladi" if left else ""))
 
 
 async def announce_update(app: Application) -> None:
